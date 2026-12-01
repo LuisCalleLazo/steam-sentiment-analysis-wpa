@@ -1,151 +1,113 @@
-import type { TimelinePoint } from "../types";
+import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import type { GameStats } from "../types";
+import { CHART, SENTIMENT_COLORS, SENTIMENT_NAMES, fmtPct } from "../utils/format";
+import ChartTooltip from "./charts/ChartTooltip";
 
-type Props = {
-  points: TimelinePoint[];
-};
+type Props = { stats: GameStats };
 
-export default function SentimentTimeline({ points }: Props) {
-  if (points.length === 0) {
+const UNIT = { day: "día", week: "semana", month: "mes" } as const;
+
+/**
+ * Evolución temporal: volumen de reseñas por periodo apilado por sentimiento y, en un
+ * gráfico aparte (nunca doble eje), el porcentaje de reseñas positivas de cada periodo.
+ */
+export default function SentimentTimeline({ stats }: Props) {
+  const data = stats.timeline.map((t) => ({
+    ...t,
+    // Los periodos sin reseñas relevantes no tienen porcentaje: la línea se interrumpe.
+    positivePctOrNull: t.positive + t.neutral + t.negative > 0 ? t.positivePct : null,
+  }));
+  const unit = UNIT[stats.timelineGranularity];
+
+  if (data.length === 0) {
     return (
-      <section className="timeline-card card">
+      <section className="card timeline-card">
         <div className="section-head">
           <div>
-            <p className="eyebrow small">Línea de tiempo</p>
-            <h3>Evolución del sentimiento</h3>
+            <p className="eyebrow small">Evolución temporal</p>
+            <h3>Reseñas a lo largo del tiempo</h3>
           </div>
         </div>
-        <p className="empty-state">No hay datos para el rango seleccionado.</p>
+        <p className="empty-inline">No hay reseñas en el rango seleccionado.</p>
       </section>
     );
   }
 
-  const minVal = Math.min(...points.map((p) => p.avgSentiment));
-  const maxVal = Math.max(...points.map((p) => p.avgSentiment));
-  const range = maxVal - minVal || 1;
-
-  // Build SVG polyline points
-  const W = 800;
-  const H = 120;
-  const PAD = 24;
-  const plotW = W - PAD * 2;
-  const plotH = H - PAD * 2;
-
-  const coords = points.map((p, i) => {
-    const x = PAD + (i / Math.max(points.length - 1, 1)) * plotW;
-    const y = PAD + ((maxVal - p.avgSentiment) / range) * plotH;
-    return { x, y, point: p };
-  });
-
-  const polylinePoints = coords.map((c) => `${c.x},${c.y}`).join(" ");
-
-  // Area fill path
-  const areaPath = [
-    `M ${coords[0].x} ${H - PAD}`,
-    ...coords.map((c) => `L ${c.x} ${c.y}`),
-    `L ${coords[coords.length - 1].x} ${H - PAD}`,
-    "Z",
-  ].join(" ");
+  const keys = ["Positive", "Neutral", "Negative", "Irrelevant"] as const;
 
   return (
-    <section className="timeline-card card">
+    <section className="card timeline-card">
       <div className="section-head">
         <div>
-          <p className="eyebrow small">Línea de tiempo</p>
-          <h3>Evolución del sentimiento</h3>
+          <p className="eyebrow small">Evolución temporal</p>
+          <h3>Reseñas publicadas por {unit}</h3>
         </div>
-        <span className="timeline-range">
-          {points[0].label} → {points[points.length - 1].label}
+        <span className="chip">
+          {data[0].label} → {data[data.length - 1].label}
         </span>
       </div>
 
-      <div className="timeline-svg-wrap">
-        <svg
-          viewBox={`0 0 ${W} ${H}`}
-          preserveAspectRatio="none"
-          className="timeline-svg"
-          aria-label="Gráfico de línea de tiempo del sentimiento"
-        >
-          <defs>
-            <linearGradient id="timelineGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#66c0f4" stopOpacity="0.3" />
-              <stop offset="100%" stopColor="#66c0f4" stopOpacity="0.02" />
-            </linearGradient>
-          </defs>
-
-          {/* Zero line */}
-          {minVal <= 0 && maxVal >= 0 && (
-            <line
-              x1={PAD}
-              y1={PAD + ((maxVal - 0) / range) * plotH}
-              x2={W - PAD}
-              y2={PAD + ((maxVal - 0) / range) * plotH}
-              stroke="rgba(255,255,255,0.1)"
-              strokeWidth="1"
-              strokeDasharray="4 4"
+      <div className="chart-box" style={{ height: 260 }}>
+        <ResponsiveContainer>
+          <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -8 }} barCategoryGap="18%">
+            <CartesianGrid vertical={false} stroke={CHART.grid} />
+            <XAxis dataKey="shortLabel" tick={{ fill: CHART.tick, fontSize: 11 }} stroke={CHART.axis} tickLine={false} minTickGap={16} />
+            <YAxis tick={{ fill: CHART.tick, fontSize: 11 }} stroke={CHART.axis} tickLine={false} axisLine={false} allowDecimals={false} />
+            <Tooltip
+              cursor={{ fill: "rgba(255,255,255,0.04)" }}
+              content={(p) => <ChartTooltip {...p} label={p.payload?.[0]?.payload?.label} showTotal />}
             />
-          )}
-
-          {/* Area fill */}
-          <path d={areaPath} fill="url(#timelineGrad)" />
-
-          {/* Line */}
-          <polyline
-            points={polylinePoints}
-            fill="none"
-            stroke="#66c0f4"
-            strokeWidth="2.5"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-          />
-
-          {/* Dots */}
-          {coords.map(({ x, y, point }) => (
-            <g key={point.label}>
-              <circle
-                cx={x}
-                cy={y}
-                r="5"
-                fill={point.avgSentiment >= 0 ? "#5ee8a5" : "#ff6b6b"}
-                stroke="#0e161f"
-                strokeWidth="2"
+            <Legend iconType="square" iconSize={9} itemSorter={null} wrapperStyle={{ fontSize: 12, color: CHART.tick }} />
+            {keys.map((k, i) => (
+              <Bar
+                key={k}
+                dataKey={k.toLowerCase()}
+                name={SENTIMENT_NAMES[k]}
+                stackId="s"
+                fill={SENTIMENT_COLORS[k]}
+                stroke={CHART.surface}
+                strokeWidth={1}
+                radius={i === keys.length - 1 ? [3, 3, 0, 0] : 0}
+                isAnimationActive={false}
               />
-              <title>
-                {point.label}: {point.avgSentiment.toFixed(1)} ({point.count} reseñas)
-              </title>
-            </g>
-          ))}
-        </svg>
+            ))}
+          </BarChart>
+        </ResponsiveContainer>
       </div>
 
-      {/* X-axis labels */}
-      <div className="timeline-labels">
-        {points.map((p) => (
-          <span key={p.label}>{p.label}</span>
-        ))}
-      </div>
-
-      {/* Summary row */}
-      <div className="timeline-summary">
-        <div>
-          <span>Mejor mes</span>
-          <strong style={{ color: "#5ee8a5" }}>
-            {points.reduce((a, b) => (a.avgSentiment > b.avgSentiment ? a : b)).label}
-          </strong>
-        </div>
-        <div>
-          <span>Peor mes</span>
-          <strong style={{ color: "#ff6b6b" }}>
-            {points.reduce((a, b) => (a.avgSentiment < b.avgSentiment ? a : b)).label}
-          </strong>
-        </div>
-        <div>
-          <span>Tendencia</span>
-          <strong>
-            {points[points.length - 1].avgSentiment >= points[0].avgSentiment
-              ? "📈 Creciente"
-              : "📉 Decreciente"}
-          </strong>
-        </div>
+      <h4 className="chart-subtitle">Porcentaje de reseñas positivas por {unit}</h4>
+      <div className="chart-box" style={{ height: 190 }}>
+        <ResponsiveContainer>
+          <LineChart data={data} margin={{ top: 12, right: 16, bottom: 0, left: -8 }}>
+            <CartesianGrid vertical={false} stroke={CHART.grid} />
+            <XAxis dataKey="shortLabel" tick={{ fill: CHART.tick, fontSize: 11 }} stroke={CHART.axis} tickLine={false} minTickGap={16} />
+            <YAxis
+              domain={[0, 100]}
+              ticks={[0, 25, 50, 75, 100]}
+              tickFormatter={(v: number) => `${v} %`}
+              tick={{ fill: CHART.tick, fontSize: 11 }}
+              stroke={CHART.axis}
+              tickLine={false}
+              axisLine={false}
+            />
+            <Tooltip
+              content={(p) => (
+                <ChartTooltip {...p} label={p.payload?.[0]?.payload?.label} formatValue={(v) => fmtPct(v)} />
+              )}
+            />
+            <Line
+              type="monotone"
+              dataKey="positivePctOrNull"
+              name="% positivas"
+              stroke={SENTIMENT_COLORS.Positive}
+              strokeWidth={2}
+              dot={data.length <= 40 ? { r: 3, strokeWidth: 2, stroke: CHART.surface } : false}
+              activeDot={{ r: 5, stroke: CHART.surface, strokeWidth: 2 }}
+              connectNulls={false}
+              isAnimationActive={false}
+            />
+          </LineChart>
+        </ResponsiveContainer>
       </div>
     </section>
   );

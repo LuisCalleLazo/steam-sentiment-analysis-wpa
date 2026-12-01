@@ -1,133 +1,99 @@
-import type { GameDto } from "../types";
+import type { RankedGame } from "../types";
+import { SENTIMENT_COLORS, fmtDec, fmtInt, fmtPct } from "../utils/format";
+import SegmentedBar from "./SegmentedBar";
 
 type Props = {
-  games: GameDto[];
+  games: RankedGame[];
   loading?: boolean;
-};
-
-const MEDALS: Record<number, { emoji: string; colorClass: string }> = {
-  1: { emoji: "🥇", colorClass: "rank-gold" },
-  2: { emoji: "🥈", colorClass: "rank-silver" },
-  3: { emoji: "🥉", colorClass: "rank-bronze" },
+  selectedId?: string;
+  onSelect: (game: RankedGame) => void;
+  onDownload: () => void;
+  downloading: boolean;
 };
 
 function RankingSkeleton() {
   return (
     <div className="ranking-skeleton">
-      {Array.from({ length: 5 }).map((_, i) => (
+      {Array.from({ length: 4 }).map((_, i) => (
         <div key={i} className="skeleton-row" />
       ))}
     </div>
   );
 }
 
-export default function RankingPanel({ games, loading = false }: Props) {
-  const handlePrint = () => {
-    document.body.classList.add("print-ranking");
-    window.print();
-    document.body.classList.remove("print-ranking");
-  };
-
+/** Comparativa de todos los juegos analizados, ordenados por el límite inferior de Wilson. */
+export default function RankingPanel({ games, loading = false, selectedId, onSelect, onDownload, downloading }: Props) {
   return (
-    <section className="ranking-card card" id="ranking-section">
-      {/* ── Header ──────────────────────────────────────────────────────── */}
-      <div className="ranking-header">
+    <section className="card ranking-card" id="ranking-section">
+      <div className="section-head">
         <div>
-          <p className="eyebrow small">Análisis comparativo — API</p>
-          <h3>Top {games.length || 10} Juegos más populares</h3>
-          <p className="ranking-subtitle">
-            Ordenados por popularidad según el motor de análisis de sentimiento
+          <p className="eyebrow small">Comparativa entre juegos</p>
+          <h3>Ranking de sentimiento</h3>
+          <p className="muted small">
+            Ordenado por el límite inferior de Wilson (95 %): penaliza los juegos con pocas reseñas.
           </p>
         </div>
-        <button
-          type="button"
-          className="pdf-button ranking-pdf-btn"
-          onClick={handlePrint}
-          aria-label="Exportar ranking a PDF"
-        >
-          📄 Exportar ranking PDF
+        <button type="button" className="btn btn-secondary" onClick={onDownload} disabled={downloading || games.length === 0}>
+          {downloading ? <><span className="spinner" /> Generando…</> : "Descargar ranking PDF"}
         </button>
       </div>
 
       {loading ? (
         <RankingSkeleton />
       ) : games.length === 0 ? (
-        <p className="ranking-empty">No hay datos de ranking disponibles.</p>
+        <p className="empty-inline">Aún no hay juegos analizados. Busca un juego para comenzar.</p>
       ) : (
-        <>
-          {/* ── Top 3 podium ──────────────────────────────────────────── */}
-          <div className="podium-row">
-            {games.slice(0, 3).map((game, idx) => {
-              const rank = idx + 1;
-              const medal = MEDALS[rank];
-              return (
-                <article key={game.id} className={`podium-card ${medal.colorClass}`}>
-                  <div className="podium-rank">{medal.emoji}</div>
-                  {game.imageUrl && (
-                    <img
-                      src={game.imageUrl}
-                      alt={game.title}
-                      className="podium-img"
+        <div className="table-wrap">
+          <table className="ranking-table">
+            <thead>
+              <tr>
+                <th scope="col">#</th>
+                <th scope="col">Juego</th>
+                <th scope="col" className="num">Reseñas</th>
+                <th scope="col" className="dist-col">Distribución</th>
+                <th scope="col" className="num">Positivas</th>
+                <th scope="col" className="num">Wilson</th>
+                <th scope="col" className="num">Horas x̄</th>
+              </tr>
+            </thead>
+            <tbody>
+              {games.map((g) => (
+                <tr
+                  key={g.id}
+                  className={g.id === selectedId ? "selected" : undefined}
+                  onClick={() => onSelect(g)}
+                  tabIndex={0}
+                  onKeyDown={(e) => e.key === "Enter" && onSelect(g)}
+                >
+                  <td>
+                    <span className="rank-badge">{g.rank}</span>
+                  </td>
+                  <td>
+                    <div className="table-game-cell">
+                      {g.imageUrl && <img src={g.imageUrl} alt="" className="table-game-img" />}
+                      <span>{g.title || `App ${g.id}`}</span>
+                    </div>
+                  </td>
+                  <td className="num">{fmtInt(g.totalReviews)}</td>
+                  <td className="dist-col">
+                    <SegmentedBar
+                      compact
+                      ariaLabel={`Distribución del sentimiento de ${g.title}`}
+                      segments={[
+                        { key: "p", label: "Positivo", value: g.positive, color: SENTIMENT_COLORS.Positive },
+                        { key: "n", label: "Neutral", value: g.neutral, color: SENTIMENT_COLORS.Neutral },
+                        { key: "x", label: "Negativo", value: g.negative, color: SENTIMENT_COLORS.Negative },
+                      ]}
                     />
-                  )}
-                  <div className="podium-info">
-                    <strong>{game.title}</strong>
-                    <span className="podium-category">{game.category}</span>
-                    <span className="podium-developer">{game.developer}</span>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-
-          {/* ── Full table ────────────────────────────────────────────── */}
-          <div className="ranking-table-wrap">
-            <table className="ranking-table">
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>Juego</th>
-                  <th>Categoría</th>
-                  <th>Desarrollador</th>
-                  <th>Lanzamiento</th>
+                  </td>
+                  <td className="num">{fmtPct(g.positivePct)}</td>
+                  <td className="num strong">{fmtPct(g.wilsonScore)}</td>
+                  <td className="num">{fmtDec(g.averageHours, 1)}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {games.map((game, idx) => {
-                  const rank = idx + 1;
-                  const medal = MEDALS[rank];
-                  const year = game.date ? new Date(game.date).getFullYear() : "—";
-                  return (
-                    <tr key={game.id} className={rank <= 3 ? "top-row" : ""}>
-                      <td>
-                        <span className={`rank-badge ${medal?.colorClass ?? ""}`}>
-                          {medal ? medal.emoji : `#${rank}`}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="table-game-cell">
-                          {game.imageUrl && (
-                            <img
-                              src={game.imageUrl}
-                              alt={game.title}
-                              className="table-game-img"
-                            />
-                          )}
-                          <span>{game.title}</span>
-                        </div>
-                      </td>
-                      <td>
-                        <span className="badge">{game.category}</span>
-                      </td>
-                      <td className="td-num">{game.developer}</td>
-                      <td className="td-num">{year}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

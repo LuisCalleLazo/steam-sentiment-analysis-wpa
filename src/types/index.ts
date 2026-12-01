@@ -1,6 +1,6 @@
-// ─────────────────────────────────────────────
-// DTOs — mirror what a real Steam-like API would return
-// ─────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// DTOs — reflejan exactamente las respuestas de la API .NET
+// ─────────────────────────────────────────────────────────────────────────────
 
 export type DropdownOptionDto = {
   id: string;
@@ -17,16 +17,42 @@ export type GameDto = {
   imageUrl: string;
 };
 
+export type SentimentLabel = "Positive" | "Neutral" | "Negative" | "Irrelevant";
+
 export type CommentDto = {
+  id: string;
   comment: string;
   date: string;
   hoursGameplay: number;
+  /** 1 = positivo, -1 = negativo, 0 = neutral / no clasificable */
   sentiment: number;
+  sentimentLabel: SentimentLabel;
+  /** Puntuación continua en [-1, 1] */
+  sentimentScore: number;
+  confidence: number;
+  isRelevant: boolean;
+  relevanceReason: string;
+  toneConflict: boolean;
+  sarcasmSuspected: boolean;
+  votedUp: boolean;
+  votesUp: number;
+  votesFunny: number;
+  language: string;
 };
 
-// ─────────────────────────────────────────────
-// Derived / computed types (UI-facing)
-// ─────────────────────────────────────────────
+export type PagedResult<T> = {
+  items: T[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+};
+
+export type CommentHighlights = {
+  positive: CommentDto[];
+  negative: CommentDto[];
+  neutral: CommentDto[];
+};
 
 export type HistogramSummaryDto = {
   mean: number;
@@ -45,53 +71,159 @@ export type HistogramBinDto = {
 export type HistogramResultDto = {
   title: string;
   totalCount: number;
-  summary: HistogramSummaryDto;
+  summary: HistogramSummaryDto | null;
   bins: HistogramBinDto[];
 };
 
-export type CommentTop = {
-  comment: string;
+export type DescriptiveStats = {
   count: number;
-  isBad: boolean;
-  isGood: boolean;
-};
-
-export type SentimentSummary = {
-  total: number;
-  positive: number;
-  neutral: number;
-  negative: number;
-  averageSentiment: number;
-  averageHours: number;
-};
-
-export type TimelinePoint = {
-  label: string;       // "Ene 2024"
-  avgSentiment: number;
-  count: number;
-};
-
-export type GameRankEntry = {
-  rank: number;
-  gameId: string;
-  title: string;
-  category: string;
-  imageUrl: string;
-  totalReviews: number;
-  positiveReviews: number;
-  negativeReviews: number;
-  avgSentiment: number;
-  avgHours: number;
-  acceptanceRate: number;    // % de reseñas positivas
-  sentimentNorm: number;     // sentimiento normalizado 0–100
-  popularityScore: number;   // score final 0–100
-};
-
-export type EquationResult = {
   mean: number;
   median: number;
   standardDeviation: number;
-  coefficientOfVariation: number;   // CV = σ/μ × 100
-  correlation: number;              // Pearson r: hours vs sentiment
-  polarizationIndex: number;        // % comentarios extremos (|s| > 60)
+  min: number;
+  max: number;
+  q1: number;
+  q3: number;
+  coefficientOfVariation: number;
+};
+
+export type TimelinePoint = {
+  periodStart: string;
+  label: string;
+  shortLabel: string;
+  positive: number;
+  neutral: number;
+  negative: number;
+  irrelevant: number;
+  total: number;
+  positivePct: number;
+  averageScore: number;
+};
+
+export type SentimentBucket = {
+  label: string;
+  minHours: number;
+  maxHours: number | null;
+  positive: number;
+  neutral: number;
+  negative: number;
+  total: number;
+  positivePct: number;
+};
+
+export type LabelCount = {
+  key: string;
+  label: string;
+  count: number;
+  pct: number;
+};
+
+export type GameStats = {
+  gameId: string;
+  gameTitle: string;
+  imageUrl: string;
+  developer: string;
+  category: string;
+  language: string;
+  analysisEngine: string;
+  startDate: string | null;
+  endDate: string | null;
+  firstReviewDate: string | null;
+  lastReviewDate: string | null;
+
+  totalStored: number;
+  steamTotalReviews: number;
+  steamTotalPositive: number;
+  steamTotalNegative: number;
+  steamReviewScoreDesc: string;
+  pendingReviews: number;
+  coveragePct: number;
+  lastSyncAt: string | null;
+
+  totalInRange: number;
+  relevant: number;
+  irrelevant: number;
+  positive: number;
+  neutral: number;
+  negative: number;
+  positivePct: number;
+  neutralPct: number;
+  negativePct: number;
+  irrelevantPct: number;
+  wilsonPositiveLowerBound: number;
+  steamRecommended: number;
+  steamRecommendedPct: number;
+  modelVoteAgreementPct: number;
+  toneConflicts: number;
+  sarcasmSuspected: number;
+  averageConfidence: number;
+
+  score: DescriptiveStats;
+  hours: DescriptiveStats;
+  polarizationIndex: number;
+  hoursScoreCorrelation: number;
+
+  timelineGranularity: "day" | "week" | "month";
+  timeline: TimelinePoint[];
+  playtimeBuckets: SentimentBucket[];
+  scoreHistogram: HistogramBinDto[];
+  irrelevanceReasons: LabelCount[];
+  languages: LabelCount[];
+
+  summary: string;
+  insights: string[];
+};
+
+export type RankedGame = GameDto & {
+  rank: number;
+  totalReviews: number;
+  relevant: number;
+  positive: number;
+  neutral: number;
+  negative: number;
+  positivePct: number;
+  negativePct: number;
+  wilsonScore: number;
+  averageScore: number;
+  averageHours: number;
+  steamTotalReviews: number;
+  lastSyncAt: string | null;
+};
+
+export type SyncStatusValue = "Idle" | "Queued" | "Running" | "Completed" | "Failed";
+
+export type SyncStatus = {
+  gameId: string;
+  gameTitle: string;
+  status: SyncStatusValue;
+  phase: string;
+  isActive: boolean;
+  pagesFetched: number;
+  reviewsFetched: number;
+  inserted: number;
+  updated: number;
+  unchanged: number;
+  reanalyzed: number;
+  retries: number;
+  totalAvailable: number | null;
+  storedTotal: number;
+  pending: number | null;
+  historyCompleted: boolean;
+  limitReached: boolean;
+  startedAt: string | null;
+  finishedAt: string | null;
+  lastSyncAt: string | null;
+  error: string | null;
+};
+
+export type CommentFilters = {
+  sentiment: SentimentLabel | "";
+  search: string;
+  sort: "recent" | "helpful" | "hours";
+  page: number;
+};
+
+export type DateRange = {
+  startDate: string;
+  endDate: string;
 };

@@ -1,89 +1,83 @@
-import type { HistogramResultDto } from "../types";
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import type { GameStats, HistogramResultDto } from "../types";
+import { CHART, SENTIMENT_COLORS, fmtDec, fmtInt } from "../utils/format";
+import ChartTooltip from "./charts/ChartTooltip";
 
 type Props = {
-  histogram: HistogramResultDto;
-  startDate: string;
-  endDate: string;
-  onStartDate: (v: string) => void;
-  onEndDate: (v: string) => void;
+  stats: GameStats;
+  hours: HistogramResultDto | null;
 };
 
-const maxFrequency = (bins: HistogramResultDto["bins"]) =>
-  Math.max(...bins.map((b) => b.relativeFrequency), 0.01);
-
-export default function HistogramChart({
-  histogram,
-  startDate,
-  endDate,
-  onStartDate,
-  onEndDate,
-}: Props) {
-  const max = maxFrequency(histogram.bins);
+/**
+ * Dos distribuciones complementarias: la puntuación de sentimiento (−1 a +1, coloreada
+ * por polaridad) y las horas jugadas al escribir la reseña (clases logarítmicas).
+ */
+export default function HistogramChart({ stats, hours }: Props) {
+  const scoreData = stats.scoreHistogram.map((b) => ({
+    label: b.binLabel.replace(" a ", " … "),
+    frequency: b.frequency,
+    color:
+      b.upperLimit <= 0
+        ? SENTIMENT_COLORS.Negative
+        : b.lowerLimit >= 0
+          ? SENTIMENT_COLORS.Positive
+          : SENTIMENT_COLORS.Neutral,
+  }));
+  const hoursData = (hours?.bins ?? []).map((b) => ({ label: b.binLabel, frequency: b.frequency }));
 
   return (
-    <section className="chart-card card">
+    <section className="card histogram-card">
       <div className="section-head">
         <div>
-          <p className="eyebrow small">Histograma de frecuencias</p>
-          <h3>Distribución del sentimiento</h3>
-        </div>
-
-        <div className="date-filters">
-          <label>
-            Desde
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => onStartDate(e.target.value)}
-            />
-          </label>
-          <label>
-            Hasta
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => onEndDate(e.target.value)}
-            />
-          </label>
+          <p className="eyebrow small">Histogramas de frecuencias</p>
+          <h3>Distribución de la puntuación y de las horas jugadas</h3>
         </div>
       </div>
 
-      <div className="chart-wrapper">
-        {histogram.bins.map((bin) => {
-          const heightPct = Math.max((bin.relativeFrequency / max) * 100, 4);
-          const isPositive = bin.lowerLimit >= 0;
-          const isNegative = bin.upperLimit <= 0;
+      <div className="two-charts">
+        <figure>
+          <figcaption>Puntuación de sentimiento (reseñas relevantes)</figcaption>
+          <div className="chart-box" style={{ height: 220 }}>
+            <ResponsiveContainer>
+              <BarChart data={scoreData} margin={{ top: 8, right: 4, bottom: 0, left: -12 }} barCategoryGap={2}>
+                <CartesianGrid vertical={false} stroke={CHART.grid} />
+                <XAxis dataKey="label" tick={{ fill: CHART.tick, fontSize: 10 }} stroke={CHART.axis} tickLine={false} interval={1} />
+                <YAxis tick={{ fill: CHART.tick, fontSize: 11 }} stroke={CHART.axis} tickLine={false} axisLine={false} allowDecimals={false} />
+                <Tooltip cursor={{ fill: "rgba(255,255,255,0.04)" }} content={(p) => <ChartTooltip {...p} />} />
+                <Bar dataKey="frequency" name="Reseñas" radius={[3, 3, 0, 0]} isAnimationActive={false}>
+                  {scoreData.map((d) => (
+                    <Cell key={d.label} fill={d.color} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <dl className="mini-stats">
+            <div><dt>Media</dt><dd>{fmtDec(stats.score.mean, 3)}</dd></div>
+            <div><dt>Mediana</dt><dd>{fmtDec(stats.score.median, 3)}</dd></div>
+            <div><dt>Desv. estándar</dt><dd>{fmtDec(stats.score.standardDeviation, 3)}</dd></div>
+          </dl>
+        </figure>
 
-          return (
-            <div key={bin.binLabel} className="bar-group">
-              <span className="bar-freq">{(bin.relativeFrequency * 100).toFixed(0)}%</span>
-              <div className="bar-stack">
-                <div
-                  className={`bar-fill ${isPositive ? "positive" : isNegative ? "negative" : ""}`}
-                  style={{ height: `${heightPct}%` }}
-                  title={`${bin.binLabel}: ${bin.frequency} reseñas`}
-                />
-              </div>
-              <span>{bin.binLabel}</span>
-              <small>{bin.frequency}</small>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="summary-grid">
-        <div>
-          <span>Media (x̄)</span>
-          <strong>{(histogram.summary?.mean ?? 0).toFixed(2)}</strong>
-        </div>
-        <div>
-          <span>Mediana</span>
-          <strong>{(histogram.summary?.median ?? 0).toFixed(2)}</strong>
-        </div>
-        <div>
-          <span>Desv. estándar (σ)</span>
-          <strong>{(histogram.summary?.standardDeviation ?? 0).toFixed(2)}</strong>
-        </div>
+        <figure>
+          <figcaption>Horas jugadas al reseñar (todas las reseñas)</figcaption>
+          <div className="chart-box" style={{ height: 220 }}>
+            <ResponsiveContainer>
+              <BarChart data={hoursData} margin={{ top: 8, right: 4, bottom: 0, left: -12 }} barCategoryGap={2}>
+                <CartesianGrid vertical={false} stroke={CHART.grid} />
+                <XAxis dataKey="label" tick={{ fill: CHART.tick, fontSize: 10 }} stroke={CHART.axis} tickLine={false} interval={0} angle={-30} textAnchor="end" height={44} />
+                <YAxis tick={{ fill: CHART.tick, fontSize: 11 }} stroke={CHART.axis} tickLine={false} axisLine={false} allowDecimals={false} />
+                <Tooltip cursor={{ fill: "rgba(255,255,255,0.04)" }} content={(p) => <ChartTooltip {...p} />} />
+                <Bar dataKey="frequency" name="Reseñas" fill="#5b8fbf" radius={[3, 3, 0, 0]} isAnimationActive={false} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <dl className="mini-stats">
+            <div><dt>Media</dt><dd>{fmtDec(hours?.summary?.mean ?? 0, 1)} h</dd></div>
+            <div><dt>Mediana</dt><dd>{fmtDec(hours?.summary?.median ?? 0, 1)} h</dd></div>
+            <div><dt>Reseñas</dt><dd>{fmtInt(hours?.totalCount ?? 0)}</dd></div>
+          </dl>
+        </figure>
       </div>
     </section>
   );
