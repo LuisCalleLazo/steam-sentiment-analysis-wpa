@@ -1,129 +1,142 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// API Service Layer
-// All HTTP calls to the .NET backend.
+// Capa de acceso a la API .NET (steam-sentiment-analysis-api)
 //
-// Endpoints (from .NET service interfaces):
-//   IGameService:
-//     GET /api/game/list?search=<query>              → DropdownOptionDto[]
-//     GET /api/game?gameId=<id>                      → GameDto
-//
-//   ICommentService:
-//     GET /api/comment/list?gameId=<id>              → CommentDto[]
-//
-//   ISentimentAnalysis:
-//     GET /api/sentiment/histogram?gameId=<id>
-//          &startDate=<ISO>&endDate=<ISO>            → HistogramResultDto
-//     GET /api/sentiment/ranked                      → GameDto[]  (pre-sorted)
-//     GET /api/sentiment/top?startDate=<ISO>
-//          &endDate=<ISO>                            → CommentTop[]
-//
+//   GET  /api/game/list?search=               → DropdownOptionDto[]
+//   GET  /api/game?gameId=                    → GameDto
+//   GET  /api/comment/list?gameId=&page=...   → PagedResult<CommentDto>
+//   GET  /api/comment/highlights?gameId=      → CommentHighlights
+//   POST /api/comment/sync?gameId=            → SyncStatus (extracción en segundo plano)
+//   GET  /api/comment/sync-status?gameId=     → SyncStatus
+//   GET  /api/sentiment/stats?gameId=         → GameStats
+//   GET  /api/sentiment/histogram?gameId=     → HistogramResultDto (horas jugadas)
+//   GET  /api/sentiment/ranked                → RankedGame[]
+//   GET  /api/report/game?gameId=             → PDF
+//   GET  /api/report/ranking                  → PDF
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type {
+  CommentDto,
+  CommentFilters,
+  CommentHighlights,
+  DateRange,
   DropdownOptionDto,
   GameDto,
-  CommentDto,
+  GameStats,
   HistogramResultDto,
-  CommentTop,
+  PagedResult,
+  RankedGame,
+  SyncStatus,
 } from "../types";
 
-/** Base URL from Vite env variable (defined in .env as VITE_API_URL) */
-const BASE_URL = import.meta.env.VITE_API_URL as string;
+/** URL base definida en .env como VITE_API_URL (p. ej. http://localhost:5181/api) */
+const BASE_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "");
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-function buildUrl(path: string, params: Record<string, string | undefined>): string {
+function buildUrl(path: string, params: Record<string, string | number | undefined> = {}): string {
+  if (!BASE_URL) {
+    throw new Error("Falta configurar VITE_API_URL en el archivo .env");
+  }
   const url = new URL(`${BASE_URL}/${path}`);
   for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== "") {
-      url.searchParams.set(key, value);
-    }
+    if (value !== undefined && value !== "") url.searchParams.set(key, String(value));
   }
   return url.toString();
 }
 
-async function apiFetch<T>(url: string): Promise<T> {
-  const res = await fetch(url);
+async function request(url: string, init?: RequestInit): Promise<Response> {
+  const res = await fetch(url, init);
   if (!res.ok) {
-    throw new Error(`API error ${res.status}: ${res.statusText} — ${url}`);
+    const detail = (await res.text().catch(() => "")).replace(/^"|"$/g, "");
+    throw new Error(detail || `Error ${res.status} al llamar a la API`);
   }
-  return res.json() as Promise<T>;
+  return res;
 }
 
-// ── IGameService ──────────────────────────────────────────────────────────────
+async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
+  return (await request(url, init)).json() as Promise<T>;
+}
 
-/**
- * Search games by name. The API requires a non-empty `search` param.
- *
- * Maps to: IGameService.GetGamesOfSteam(string search)
- * @example searchGames("left") → [{ id: "550", name: "Left 4 Dead 2" }, ...]
- */
+const range = (r?: DateRange) => ({ startDate: r?.startDate, endDate: r?.endDate });
+
+// ── Juegos ───────────────────────────────────────────────────────────────────
+
 export async function searchGames(query: string): Promise<DropdownOptionDto[]> {
-  if (!query || query.trim() === "") return [];
-  const url = buildUrl("game/list", { search: query.trim() });
-  return apiFetch<DropdownOptionDto[]>(url);
+  if (!query.trim()) return [];
+  return apiFetch(buildUrl("game/list", { search: query.trim() }));
 }
 
-/**
- * Fetch full metadata for a single game by its Steam App ID.
- *
- * Maps to: IGameService.GetGameDetail(string gameId)
- * @example fetchGame("550") → { id: "550", title: "Left 4 Dead 2", ... }
- */
 export async function fetchGame(gameId: string): Promise<GameDto> {
-  const url = buildUrl("game", { gameId });
-  return apiFetch<GameDto>(url);
+  return apiFetch(buildUrl("game", { gameId }));
 }
 
-// ── ICommentService ───────────────────────────────────────────────────────────
+// ── Comentarios y sincronización ─────────────────────────────────────────────
 
-/**
- * Fetch all comments for a game. Date filtering is done client-side from this list.
- *
- * Maps to: ICommentService.GetCommentsByGameId(string gameId)
- * @example getCommentsByGameId("550") → [{ comment: "...", date: "...", ... }]
- */
-export async function getCommentsByGameId(gameId: string): Promise<CommentDto[]> {
-  const url = buildUrl("comment/list", { gameId });
-  return apiFetch<CommentDto[]>(url);
-}
-
-// ── ISentimentAnalysis ────────────────────────────────────────────────────────
-
-/**
- * Fetch a pre-computed histogram for a game, optionally filtered by date range.
- * The backend (ML model) groups sentiment scores into bins and computes statistics.
- *
- * Maps to: ISentimentAnalysis.GetHistogramByGameId(string gameId, DateTime? startDate, DateTime? endDate)
- */
-export async function getHistogram(
+export async function getComments(
   gameId: string,
-  startDate?: string,
-  endDate?: string,
-): Promise<HistogramResultDto> {
-  const url = buildUrl("sentiment/histogram", { gameId, startDate, endDate });
-  return apiFetch<HistogramResultDto>(url);
+  filters: CommentFilters,
+  dates: DateRange,
+  pageSize = 10,
+): Promise<PagedResult<CommentDto>> {
+  return apiFetch(
+    buildUrl("comment/list", {
+      gameId,
+      page: filters.page,
+      pageSize,
+      sentiment: filters.sentiment,
+      search: filters.search,
+      sort: filters.sort,
+      ...range(dates),
+    }),
+  );
 }
 
-/**
- * Fetch a pre-sorted list of the most popular games, ranked by the backend.
- *
- * Maps to: ISentimentAnalysis.GetRankedGames()
- */
-export async function getRankedGames(): Promise<GameDto[]> {
-  const url = buildUrl("sentiment/ranked", {});
-  return apiFetch<GameDto[]>(url);
+export async function getHighlights(gameId: string, dates: DateRange, limit = 3): Promise<CommentHighlights> {
+  return apiFetch(buildUrl("comment/highlights", { gameId, limit, ...range(dates) }));
 }
 
-/**
- * Fetch the top/most-mentioned comments globally, optionally filtered by date.
- *
- * Maps to: ISentimentAnalysis.GetCommentsTop(DateTime? startDate, DateTime? endDate)
- */
-export async function getTopComments(
-  startDate?: string,
-  endDate?: string,
-): Promise<CommentTop[]> {
-  const url = buildUrl("sentiment/top", { startDate, endDate });
-  return apiFetch<CommentTop[]>(url);
+export async function startSync(gameId: string): Promise<SyncStatus> {
+  return apiFetch(buildUrl("comment/sync", { gameId }), { method: "POST" });
+}
+
+export async function getSyncStatus(gameId: string): Promise<SyncStatus> {
+  return apiFetch(buildUrl("comment/sync-status", { gameId }));
+}
+
+// ── Estadísticas ─────────────────────────────────────────────────────────────
+
+export async function getGameStats(gameId: string, dates: DateRange): Promise<GameStats> {
+  return apiFetch(buildUrl("sentiment/stats", { gameId, ...range(dates) }));
+}
+
+export async function getHoursHistogram(gameId: string, dates: DateRange): Promise<HistogramResultDto> {
+  return apiFetch(buildUrl("sentiment/histogram", { gameId, ...range(dates) }));
+}
+
+export async function getRankedGames(): Promise<RankedGame[]> {
+  return apiFetch(buildUrl("sentiment/ranked"));
+}
+
+// ── Reportes PDF ─────────────────────────────────────────────────────────────
+
+async function downloadPdf(url: string, fallbackName: string): Promise<void> {
+  const res = await request(url);
+  const blob = await res.blob();
+  const disposition = res.headers.get("Content-Disposition") ?? "";
+  const name = /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? fallbackName;
+
+  const href = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(href);
+}
+
+export function downloadGameReport(gameId: string, dates: DateRange): Promise<void> {
+  return downloadPdf(buildUrl("report/game", { gameId, ...range(dates) }), `informe-${gameId}.pdf`);
+}
+
+export function downloadRankingReport(): Promise<void> {
+  return downloadPdf(buildUrl("report/ranking"), "ranking-sentimiento.pdf");
 }

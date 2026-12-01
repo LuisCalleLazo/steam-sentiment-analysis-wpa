@@ -1,47 +1,50 @@
-import type { GameDto, SentimentSummary } from "../types";
-
-const formatDate = (value: string) =>
-  new Intl.DateTimeFormat("es-AR", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(value));
+import type { GameDto, GameStats } from "../types";
+import { fmtDate, fmtInt } from "../utils/format";
 
 type Props = {
   game: GameDto;
-  summary: SentimentSummary;
+  stats: GameStats | null;
 };
 
-export default function GameOverview({ game, summary }: Props) {
+export default function GameOverview({ game, stats }: Props) {
+  const releaseYear = game.date ? new Date(game.date).getFullYear() : NaN;
+
   return (
     <section className="game-overview card">
-      <div className="cover-panel">
-        <img src={game.imageUrl} alt={game.title} />
-      </div>
+      {game.imageUrl && (
+        <div className="cover-panel">
+          <img src={game.imageUrl} alt={`Portada de ${game.title}`} />
+        </div>
+      )}
 
       <div className="game-meta">
         <div className="meta-row">
-          <span className="badge">{game.category}</span>
-          <span className="release-date">Lanzamiento: {formatDate(game.date)}</span>
+          {game.category && <span className="badge">{game.category}</span>}
+          {releaseYear > 1970 && <span className="muted">Lanzamiento: {fmtDate(game.date)}</span>}
+          <span className="muted">App ID {game.id}</span>
         </div>
 
         <h2>{game.title}</h2>
-        <p>{game.description}</p>
+        {game.description && <p className="game-description">{game.description}</p>}
 
-        <div className="detail-list">
+        <dl className="detail-list">
           <div>
-            <span>Desarrollador</span>
-            <strong>{game.developer}</strong>
+            <dt>Desarrollador</dt>
+            <dd>{game.developer || "—"}</dd>
           </div>
           <div>
-            <span>Año</span>
-            <strong>{new Date(game.date).getFullYear()}</strong>
+            <dt>Valoración en Steam</dt>
+            <dd>{stats?.steamReviewScoreDesc || "—"}</dd>
           </div>
           <div>
-            <span>Reseñas analizadas</span>
-            <strong>{summary.total}</strong>
+            <dt>Reseñas en Steam ({stats?.language || "idioma configurado"})</dt>
+            <dd>{stats && stats.steamTotalReviews > 0 ? fmtInt(stats.steamTotalReviews) : "—"}</dd>
           </div>
-        </div>
+          <div>
+            <dt>Reseñas almacenadas</dt>
+            <dd>{stats ? fmtInt(stats.totalStored) : "—"}</dd>
+          </div>
+        </dl>
       </div>
     </section>
   );

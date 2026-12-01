@@ -1,69 +1,165 @@
-import type { CommentDto, CommentTop } from "../types";
-
-const formatDate = (value: string) =>
-  new Intl.DateTimeFormat("es-AR", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(value));
+import { useEffect, useState } from "react";
+import type { CommentDto, CommentFilters, CommentHighlights, PagedResult, SentimentLabel } from "../types";
+import { RELEVANCE_NAMES, SENTIMENT_COLORS, SENTIMENT_NAMES, fmtDate, fmtDec, fmtInt } from "../utils/format";
 
 type Props = {
-  comments: CommentDto[];
-  topComments: CommentTop[];
+  page: PagedResult<CommentDto> | null;
+  highlights: CommentHighlights | null;
+  filters: CommentFilters;
+  loading: boolean;
+  onFiltersChange: (f: CommentFilters) => void;
 };
 
-export default function CommentsSection({ comments, topComments }: Props) {
+const SENTIMENT_OPTIONS: Array<{ value: SentimentLabel | ""; label: string }> = [
+  { value: "", label: "Todos" },
+  { value: "Positive", label: "Positivos" },
+  { value: "Neutral", label: "Neutrales" },
+  { value: "Negative", label: "Negativos" },
+  { value: "Irrelevant", label: "No clasificables" },
+];
+
+function SentimentTag({ label }: { label: SentimentLabel }) {
   return (
-    <section className="comments-card card">
+    <span className={`sentiment-tag tag-${label.toLowerCase()}`}>
+      <span className="legend-swatch" style={{ background: SENTIMENT_COLORS[label] }} />
+      {SENTIMENT_NAMES[label]}
+    </span>
+  );
+}
+
+const LONG_REVIEW = 600;
+
+function CommentCard({ c, clamp = false }: { c: CommentDto; clamp?: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const isLong = !clamp && c.comment.length > LONG_REVIEW;
+
+  return (
+    <article className="comment-item">
+      <header className="comment-header">
+        <SentimentTag label={c.sentimentLabel} />
+        <span className={`vote ${c.votedUp ? "up" : "down"}`}>{c.votedUp ? "👍 Recomienda" : "👎 No recomienda"}</span>
+        {c.toneConflict && (
+          <span className="flag" title="El tono del texto contradice la recomendación del autor">
+            {c.sarcasmSuspected ? "Sarcasmo" : "Tono ≠ voto"}
+          </span>
+        )}
+        {!c.isRelevant && <span className="flag muted-flag">{RELEVANCE_NAMES[c.relevanceReason] ?? c.relevanceReason}</span>}
+        <time dateTime={c.date}>{fmtDate(c.date)}</time>
+      </header>
+      <p className={clamp ? "clamp" : isLong && !expanded ? "collapsed" : undefined}>
+        {c.comment || <em className="muted">(sin texto)</em>}
+      </p>
+      {isLong && (
+        <button type="button" className="link-button" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded}>
+          {expanded ? "Ver menos" : "Ver reseña completa"}
+        </button>
+      )}
+      <footer>
+        <span>{fmtDec(c.hoursGameplay, 1)} h jugadas</span>
+        <span>{fmtInt(c.votesUp)} votos útiles</span>
+        {c.isRelevant && <span>Puntuación {fmtDec(c.sentimentScore, 2)}</span>}
+        <span>Confianza {fmtDec(c.confidence * 100, 0)} %</span>
+      </footer>
+    </article>
+  );
+}
+
+export default function CommentsSection({ page, highlights, filters, loading, onFiltersChange }: Props) {
+  const [search, setSearch] = useState(filters.search);
+
+  // Búsqueda con espera de 400 ms para no lanzar una petición por tecla.
+  useEffect(() => {
+    if (search === filters.search) return;
+    const t = setTimeout(() => onFiltersChange({ ...filters, search, page: 1 }), 400);
+    return () => clearTimeout(t);
+  }, [search, filters, onFiltersChange]);
+
+  const hasHighlights = highlights && (highlights.positive.length || highlights.negative.length);
+
+  return (
+    <section className="card comments-card">
       <div className="section-head">
         <div>
           <p className="eyebrow small">Reseñas de Steam</p>
-          <h3>Comentarios destacados</h3>
+          <h3>Explorador de comentarios</h3>
         </div>
+        {page && <span className="chip">{fmtInt(page.total)} resultados</span>}
       </div>
 
-      {/* Top / most-mentioned */}
-      <div className="top-comments">
-        {topComments.map((entry) => (
-          <article key={entry.comment} className="comment-chip">
-            <div className="chip-topline">
-              <span
-                className={`status ${entry.isBad && !entry.isGood ? "negative" : "positive"}`}
-              >
-                {entry.isBad && !entry.isGood ? "Negativo" : "Positivo"}
-              </span>
-              <span>{entry.count} menciones</span>
-            </div>
-            <p>{entry.comment}</p>
-          </article>
-        ))}
+      {hasHighlights ? (
+        <div className="highlights">
+          <div>
+            <h4>Positiva más valorada</h4>
+            {highlights.positive[0] ? <CommentCard c={highlights.positive[0]} clamp /> : <p className="muted">—</p>}
+          </div>
+          <div>
+            <h4>Negativa más valorada</h4>
+            {highlights.negative[0] ? <CommentCard c={highlights.negative[0]} clamp /> : <p className="muted">—</p>}
+          </div>
+        </div>
+      ) : null}
+
+      <div className="comment-filters">
+        <div className="segmented-control" role="group" aria-label="Filtrar por sentimiento">
+          {SENTIMENT_OPTIONS.map((o) => (
+            <button
+              key={o.value || "all"}
+              type="button"
+              className={filters.sentiment === o.value ? "active" : ""}
+              onClick={() => onFiltersChange({ ...filters, sentiment: o.value, page: 1 })}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+        <input
+          type="search"
+          className="input"
+          placeholder="Buscar en las reseñas…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          aria-label="Buscar en las reseñas"
+        />
+        <select
+          className="input"
+          value={filters.sort}
+          onChange={(e) => onFiltersChange({ ...filters, sort: e.target.value as CommentFilters["sort"], page: 1 })}
+          aria-label="Ordenar reseñas"
+        >
+          <option value="recent">Más recientes</option>
+          <option value="helpful">Más útiles</option>
+          <option value="hours">Más horas jugadas</option>
+        </select>
       </div>
 
-      {/* Full scrollable list */}
-      <div className="comment-list">
-        {comments.map((comment) => (
-          <article
-            key={`${comment.comment}-${comment.date}`}
-            className="comment-item"
+      <div className={`comment-list ${loading ? "is-loading" : ""}`}>
+        {page?.items.length === 0 && <p className="empty-inline">No hay reseñas con estos filtros.</p>}
+        {page?.items.map((c) => <CommentCard key={c.id} c={c} />)}
+      </div>
+
+      {page && page.totalPages > 1 && (
+        <nav className="pagination" aria-label="Paginación de reseñas">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={filters.page <= 1}
+            onClick={() => onFiltersChange({ ...filters, page: filters.page - 1 })}
           >
-            <div className="comment-header">
-              <span
-                className={`sentiment-tag ${
-                  comment.sentiment >= 0 ? "positive" : "negative"
-                }`}
-              >
-                {comment.sentiment >= 0 ? "Positivo" : "Negativo"}
-              </span>
-              <time>{formatDate(comment.date)}</time>
-            </div>
-            <p>{comment.comment}</p>
-            <footer>
-              <span>{comment.hoursGameplay}h jugadas</span>
-              <span>Sentimiento: {comment.sentiment} pts</span>
-            </footer>
-          </article>
-        ))}
-      </div>
+            ← Anterior
+          </button>
+          <span>
+            Página {fmtInt(page.page)} de {fmtInt(page.totalPages)}
+          </span>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={filters.page >= page.totalPages}
+            onClick={() => onFiltersChange({ ...filters, page: filters.page + 1 })}
+          >
+            Siguiente →
+          </button>
+        </nav>
+      )}
     </section>
   );
 }
