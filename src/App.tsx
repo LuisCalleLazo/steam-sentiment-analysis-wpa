@@ -11,6 +11,7 @@ import {
   getHoursHistogram,
   getRankedGames,
   getSyncStatus,
+  pauseSync,
   startSync,
 } from "./services/api";
 
@@ -207,6 +208,18 @@ function App() {
     }
   }, [gameId]);
 
+  const handlePause = useCallback(async () => {
+    if (!gameId) return;
+    setSyncBusy(true);
+    try {
+      setSync(await pauseSync(gameId));
+    } catch (e) {
+      setError(`No se pudo pausar la sincronización: ${message(e)}`);
+    } finally {
+      setSyncBusy(false);
+    }
+  }, [gameId]);
+
   const handleGameReport = useCallback(async () => {
     if (!gameId) return;
     setDownloading("game");
@@ -289,7 +302,7 @@ function App() {
         {gameId && (
           <>
             {game ? <GameOverview game={game} stats={stats} /> : <div className="card skeleton-card span-7" />}
-            <SyncPanel status={sync} onSync={handleSync} busy={syncBusy} />
+            <SyncPanel status={sync} onSync={handleSync} onPause={handlePause} busy={syncBusy} />
 
             <DateFilterBar value={dates} onChange={setDates} />
 

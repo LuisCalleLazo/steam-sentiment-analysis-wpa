@@ -4,6 +4,7 @@ import { fmtDateTime, fmtInt, fmtPct } from "../utils/format";
 type Props = {
   status: SyncStatus | null;
   onSync: () => void;
+  onPause: () => void;
   busy: boolean;
 };
 
@@ -11,6 +12,7 @@ const STATUS_TEXT: Record<SyncStatus["status"], string> = {
   Idle: "Sin sincronizar",
   Queued: "En cola",
   Running: "Sincronizando",
+  Paused: "En pausa",
   Completed: "Sincronizado",
   Failed: "Error",
 };
@@ -19,11 +21,13 @@ const STATUS_TEXT: Record<SyncStatus["status"], string> = {
  * Estado de la extracción de reseñas desde la Web API de Steam: reseñas almacenadas,
  * total informado por Steam, pendientes, fase actual y reintentos.
  */
-export default function SyncPanel({ status, onSync, busy }: Props) {
+export default function SyncPanel({ status, onSync, onPause, busy }: Props) {
   const total = status?.totalAvailable ?? null;
   const stored = status?.storedTotal ?? 0;
   const coverage = total && total > 0 ? Math.min(100, (stored / total) * 100) : null;
   const active = status?.isActive ?? false;
+  const pausing = status?.pauseRequested ?? false;
+  const paused = status?.status === "Paused";
 
   return (
     <section className="sync-panel card" aria-live="polite">
@@ -36,9 +40,23 @@ export default function SyncPanel({ status, onSync, busy }: Props) {
             {active && status?.phase ? <span className="muted"> · {status.phase}</span> : null}
           </h3>
         </div>
-        <button type="button" className="btn btn-secondary" onClick={onSync} disabled={busy || active}>
-          {active ? <><span className="spinner" /> Sincronizando…</> : "Actualizar reseñas"}
-        </button>
+        <div className="sync-actions">
+          {active ? (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={onPause}
+              disabled={busy || pausing}
+              title="Detiene la descarga. Lo descargado se conserva y podrás reanudar desde el mismo punto."
+            >
+              {pausing ? <><span className="spinner" /> Pausando…</> : "⏸ Pausar"}
+            </button>
+          ) : (
+            <button type="button" className="btn btn-secondary" onClick={onSync} disabled={busy}>
+              {paused ? "▶ Reanudar" : "Actualizar reseñas"}
+            </button>
+          )}
+        </div>
       </div>
 
       <div
@@ -97,6 +115,12 @@ export default function SyncPanel({ status, onSync, busy }: Props) {
       </dl>
 
       {status?.status === "Failed" && status.error && <p className="sync-error">⚠ {status.error}</p>}
+      {paused && (
+        <p className="sync-note">
+          Descarga en pausa. Las reseñas ya descargadas se conservan y se muestran en el análisis; pulsa
+          «Reanudar» para continuar desde el mismo punto.
+        </p>
+      )}
       {!active && status?.status === "Completed" && status.pending !== null && status.pending > 0 && !status.historyCompleted && (
         <p className="sync-note">
           Cada sincronización descarga un bloque de reseñas y continúa desde donde se quedó. Pulsa «Actualizar
