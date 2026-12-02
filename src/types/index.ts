@@ -190,7 +190,7 @@ export type RankedGame = GameDto & {
   lastSyncAt: string | null;
 };
 
-export type SyncStatusValue = "Idle" | "Queued" | "Running" | "Completed" | "Failed";
+export type SyncStatusValue = "Idle" | "Queued" | "Running" | "Paused" | "Completed" | "Failed";
 
 export type SyncStatus = {
   gameId: string;
@@ -198,6 +198,8 @@ export type SyncStatus = {
   status: SyncStatusValue;
   phase: string;
   isActive: boolean;
+  /** Se pidió pausar y la extracción se está deteniendo */
+  pauseRequested: boolean;
   pagesFetched: number;
   reviewsFetched: number;
   inserted: number;

@@ -383,6 +383,9 @@ strong { color: var(--ink); }
 .status-dot.status-queued { background: var(--accent); animation: pulse 1s infinite; }
 .status-dot.status-completed { background: var(--good); }
 .status-dot.status-failed { background: var(--critical); }
+.status-dot.status-paused { background: #fab219; }
+
+.sync-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 
 .progress {
   height: 8px;

@@ -6,6 +6,7 @@
 //   GET  /api/comment/list?gameId=&page=...   → PagedResult<CommentDto>
 //   GET  /api/comment/highlights?gameId=      → CommentHighlights
 //   POST /api/comment/sync?gameId=            → SyncStatus (extracción en segundo plano)
+//   POST /api/comment/sync/pause?gameId=      → SyncStatus (pausa; se reanuda con /sync)
 //   GET  /api/comment/sync-status?gameId=     → SyncStatus
 //   GET  /api/sentiment/stats?gameId=         → GameStats
 //   GET  /api/sentiment/histogram?gameId=     → HistogramResultDto (horas jugadas)
@@ -95,6 +96,11 @@ export async function getHighlights(gameId: string, dates: DateRange, limit = 3)
 
 export async function startSync(gameId: string): Promise<SyncStatus> {
   return apiFetch(buildUrl("comment/sync", { gameId }), { method: "POST" });
+}
+
+/** Pausa la extracción en curso. Lo descargado se conserva; startSync la reanuda. */
+export async function pauseSync(gameId: string): Promise<SyncStatus> {
+  return apiFetch(buildUrl("comment/sync/pause", { gameId }), { method: "POST" });
 }
 
 export async function getSyncStatus(gameId: string): Promise<SyncStatus> {

@@ -95,8 +95,12 @@ npm run lint      # oxlint
 3. Mientras la extracción está activa, consulta el progreso cada 3 s y refresca los gráficos a medida
    que llegan reseñas (cada ~9 s) y al terminar. El panel muestra fase, reseñas almacenadas,
    disponibles en Steam, pendientes, cobertura, páginas leídas, nuevas/actualizadas y reintentos.
-4. El botón «Actualizar reseñas» lanza otra sincronización: descarga las reseñas nuevas y continúa el
-   histórico desde donde quedó.
+4. Mientras descarga, el botón **«⏸ Pausar»** detiene la extracción de forma segura: lo ya descargado
+   se conserva y se sigue mostrando en el análisis. El panel indica «Pausando…» hasta que la API
+   confirma la pausa y después «En pausa».
+5. **«▶ Reanudar»** continúa exactamente desde donde se pausó. Cuando no hay nada en curso, el botón
+   «Actualizar reseñas» lanza otra sincronización: descarga las reseñas nuevas y continúa el histórico
+   desde donde quedó.
 
 ### Dashboard
 
@@ -143,7 +147,7 @@ Todos están en `src/services/api.ts`:
 |---------|----------|
 | `searchGames` | `GET /game/list?search=` |
 | `fetchGame` | `GET /game?gameId=` |
-| `getSyncStatus` / `startSync` | `GET /comment/sync-status`, `POST /comment/sync` |
+| `getSyncStatus` / `startSync` / `pauseSync` | `GET /comment/sync-status`, `POST /comment/sync`, `POST /comment/sync/pause` |
 | `getComments` | `GET /comment/list` |
 | `getHighlights` | `GET /comment/highlights` |
 | `getGameStats` | `GET /sentiment/stats` |
