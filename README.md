@@ -51,6 +51,8 @@ steam-sentiment-analysis-wpa/
         ├── EquationsPanel.tsx        # estadística descriptiva con sus fórmulas
         ├── CommentsSection.tsx       # explorador de reseñas (filtros, búsqueda, orden, paginación)
         ├── RankingPanel.tsx          # ranking comparativo entre juegos
+        ├── SectionTabs.tsx           # pestañas: Resumen general · Modelos de análisis · Reseñas
+        ├── ModelComparisonPanel.tsx  # comparativa de los tres modelos del cuaderno
         ├── SegmentedBar.tsx          # barra 100 % reutilizable
         └── charts/ChartTooltip.tsx   # tooltip común de los gráficos
 ```
@@ -104,6 +106,11 @@ npm run lint      # oxlint
 
 ### Dashboard
 
+Debajo de los indicadores principales, el panel del juego se organiza en tres pestañas:
+**Resumen general**, **Modelos de análisis** y **Reseñas**.
+
+#### Resumen general
+
 * **Indicadores**: reseñas analizadas, % positivas, neutrales y negativas (sobre reseñas relevantes),
   % no clasificables y aprobación mínima con un 95 % de confianza (límite de Wilson).
 * **Distribución del sentimiento** y **comparativa** entre la recomendación binaria de Steam y la
@@ -116,10 +123,30 @@ npm run lint      # oxlint
 * **Histogramas** de la puntuación de sentimiento (−1 a +1) y de las horas jugadas.
 * **Indicadores y ecuaciones**: media, mediana, desviación estándar, coeficiente de variación,
   correlación de Pearson, índice de polarización, límite de Wilson y concordancia.
+#### Modelos de análisis
+
+Comparativa de los tres modelos del cuaderno `ScriptModelos/ComentariosSteam.ipynb`, en este orden:
+
+1. **Estado y cobertura**: si el servicio de modelos está disponible y cuántas reseñas ya analizaron
+   los tres modelos (con un botón para analizar las pendientes).
+2. **Una tarjeta por modelo** (Nivel 1 Léxico, Nivel 2 TF-IDF + regresión logística, Nivel 3
+   Transformer): técnica, librería, % de positivas, distribución, exactitud, F1 macro y confianza
+   media. El mejor por F1 macro se marca.
+3. **Tabla de métricas** frente a la recomendación de Steam sobre el 20 % de prueba de TF-IDF:
+   exactitud, exactitud sin neutrales, F1 macro, precisión/recall/F1 de cada clase y % de neutrales,
+   con el mejor valor de cada fila resaltado y un aviso cuando las clases están desbalanceadas.
+4. **Distribución del sentimiento por modelo**, junto a la recomendación de Steam y al análisis combinado
+   del sistema.
+5. **Concordancia entre modelos**: pares y porcentaje de reseñas en las que coinciden los tres.
+6. **Entrenamiento de TF-IDF** en ese juego: tamaños de entrenamiento y prueba, exactitud y el
+   `classification_report`.
+
+#### Reseñas
+
 * **Explorador de reseñas**: la positiva y la negativa más votadas como útiles, filtro por sentimiento
   (incluidas las no clasificables), búsqueda de texto, orden (recientes, útiles, horas) y paginación.
-  Cada reseña muestra su sentimiento, el voto del autor, la confianza y avisos de sarcasmo o tono
-  contrario al voto.
+  Cada reseña muestra su sentimiento, el voto del autor, la confianza, avisos de sarcasmo o tono
+  contrario al voto y lo que dijo cada uno de los tres modelos (o «pendiente» si aún no se analizó).
 * **Ranking**: juegos analizados ordenados por Wilson, con su distribución de sentimiento. Al pulsar
   una fila se abre ese juego.
 
@@ -154,21 +181,24 @@ Todos están en `src/services/api.ts`:
 | `getHoursHistogram` | `GET /sentiment/histogram` |
 | `getRankedGames` | `GET /sentiment/ranked` |
 | `downloadGameReport` / `downloadRankingReport` | `GET /report/game`, `GET /report/ranking` |
+| `getModelsStatus` | `GET /models/status` |
 
-## Ejecutar ambos proyectos
+## Ejecutar los tres proyectos
 
 1. MongoDB en marcha (por ejemplo `docker run -d -p 27017:27017 mongo:8`).
-2. API:
+2. Servicio de modelos (opcional, necesario para la pestaña «Modelos de análisis»): ver el README de
+   `steam-sentiment-analysis-models` (`uvicorn app.main:app --port 8000`).
+3. API:
    ```powershell
    cd steam-sentiment-analysis-api
    $env:MongoDbSettings__ConnectionString = "mongodb://localhost:27017"
    dotnet run --project SteamSentimentAnalysis --launch-profile http
    ```
-3. Frontend (en otra terminal):
+4. Frontend (en otra terminal):
    ```powershell
    cd steam-sentiment-analysis-wpa
    npm install
    Copy-Item .env.example .env
    npm run dev
    ```
-4. Abre `http://localhost:5173` y busca un juego.
+5. Abre `http://localhost:5173` y busca un juego.

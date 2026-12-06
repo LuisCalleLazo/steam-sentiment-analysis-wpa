@@ -9,6 +9,7 @@ import {
   getGameStats,
   getHighlights,
   getHoursHistogram,
+  getModelsStatus,
   getRankedGames,
   getSyncStatus,
   pauseSync,
@@ -23,6 +24,7 @@ import type {
   GameDto,
   GameStats,
   HistogramResultDto,
+  ModelsServiceStatus,
   PagedResult,
   RankedGame,
   SyncStatus,
@@ -36,6 +38,8 @@ import GameSearchSelect from "./components/GameSearchSelect";
 import HistogramChart from "./components/HistogramChart";
 import InsightsPanel from "./components/InsightsPanel";
 import KpiGrid from "./components/KpiGrid";
+import ModelComparisonPanel from "./components/ModelComparisonPanel";
+import SectionTabs, { type SectionKey } from "./components/SectionTabs";
 import PlaytimeSentiment from "./components/PlaytimeSentiment";
 import RankingPanel from "./components/RankingPanel";
 import RelevancePanel from "./components/RelevancePanel";
@@ -68,6 +72,8 @@ function App() {
   const [sync, setSync] = useState<SyncStatus | null>(null);
   const [ranking, setRanking] = useState<RankedGame[]>([]);
   const [rankingLoaded, setRankingLoaded] = useState(false);
+  const [modelsStatus, setModelsStatus] = useState<ModelsServiceStatus | null>(null);
+  const [section, setSection] = useState<SectionKey>("summary");
 
   // ── Filtros ────────────────────────────────────────────────────────────────
   const [dates, setDates] = useState<DateRange>(NO_DATES);
@@ -123,8 +129,15 @@ function App() {
     }
   }, []);
 
-  // ── Ranking global al iniciar ──────────────────────────────────────────────
+  const loadModelsStatus = useCallback(() => {
+    getModelsStatus()
+      .then(setModelsStatus)
+      .catch((e) => setModelsStatus({ available: false, enabled: true, models: {}, error: message(e) }));
+  }, []);
+
+  // ── Ranking global y estado del servicio de modelos al iniciar ─────────────
   useEffect(loadRanking, [loadRanking]);
+  useEffect(loadModelsStatus, [loadModelsStatus]);
 
   // ── Selección de juego (desde el buscador o el ranking) ───────────────────
   const selectGame = useCallback((option: GameOption | null) => {
@@ -186,14 +199,17 @@ function App() {
           void loadAnalytics(gameId, datesRef.current);
           void loadComments(gameId, filtersRef.current, datesRef.current);
         }
-        if (finished) loadRanking();
+        if (finished) {
+          loadRanking();
+          loadModelsStatus();
+        }
       } catch {
         // Error temporal de red: se reintenta en el siguiente ciclo.
       }
     }, POLL_MS);
 
     return () => clearInterval(timer);
-  }, [gameId, syncActive, loadAnalytics, loadComments, loadRanking]);
+  }, [gameId, syncActive, loadAnalytics, loadComments, loadRanking, loadModelsStatus]);
 
   // ── Acciones ───────────────────────────────────────────────────────────────
   const handleSync = useCallback(async () => {
@@ -325,29 +341,49 @@ function App() {
               stats && (
                 <div className={`dashboard ${statsLoading ? "is-loading" : ""}`}>
                   <KpiGrid stats={stats} />
-                  {stats.totalInRange === 0 ? (
-                    <div className="empty-state card span-12">
-                      <h3>No hay reseñas en el periodo seleccionado</h3>
-                      <p>Amplía el rango de fechas para ver resultados.</p>
-                    </div>
-                  ) : (
-                    <>
-                      <SentimentDistribution stats={stats} />
-                      <InsightsPanel stats={stats} />
-                      <SentimentTimeline stats={stats} />
-                      <PlaytimeSentiment stats={stats} />
-                      <RelevancePanel stats={stats} />
-                      <HistogramChart stats={stats} hours={current?.hours ?? null} />
-                      <EquationsPanel stats={stats} />
-                    </>
-                  )}
-                  <CommentsSection
-                    page={comments}
-                    highlights={current?.highlights ?? null}
-                    filters={filters}
-                    loading={commentsLoading}
-                    onFiltersChange={setFilters}
+                  <SectionTabs
+                    value={section}
+                    onChange={setSection}
+                    pendingModels={stats.models.pendingAnalysis}
+                    reviewCount={stats.totalInRange}
                   />
+
+                  {section === "summary" &&
+                    (stats.totalInRange === 0 ? (
+                      <div className="empty-state card span-12">
+                        <h3>No hay reseñas en el periodo seleccionado</h3>
+                        <p>Amplía el rango de fechas para ver resultados.</p>
+                      </div>
+                    ) : (
+                      <>
+                        <SentimentDistribution stats={stats} />
+                        <InsightsPanel stats={stats} />
+                        <SentimentTimeline stats={stats} />
+                        <PlaytimeSentiment stats={stats} />
+                        <RelevancePanel stats={stats} />
+                        <HistogramChart stats={stats} hours={current?.hours ?? null} />
+                        <EquationsPanel stats={stats} />
+                      </>
+                    ))}
+
+                  {section === "models" && (
+                    <ModelComparisonPanel
+                      comparison={stats.models}
+                      service={modelsStatus}
+                      syncActive={syncActive}
+                      onAnalyzePending={handleSync}
+                    />
+                  )}
+
+                  {section === "reviews" && (
+                    <CommentsSection
+                      page={comments}
+                      highlights={current?.highlights ?? null}
+                      filters={filters}
+                      loading={commentsLoading}
+                      onFiltersChange={setFilters}
+                    />
+                  )}
                 </div>
               )
             )}
@@ -366,7 +402,8 @@ function App() {
 
       <footer className="app-footer">
         Datos: Steam Web API (IUserReviewsService). Análisis local con DistilBERT multilingüe, léxico bilingüe y la
-        recomendación explícita de cada autor.
+        recomendación explícita de cada autor, más los tres modelos del cuaderno (léxico, TF-IDF + regresión
+        logística y Transformer RoBERTuito).
       </footer>
     </div>
   );

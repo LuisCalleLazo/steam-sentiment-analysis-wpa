@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { CommentDto, CommentFilters, CommentHighlights, PagedResult, SentimentLabel } from "../types";
+import type { CommentDto, CommentFilters, CommentHighlights, CommentModelPrediction, PagedResult, SentimentLabel } from "../types";
 import { RELEVANCE_NAMES, SENTIMENT_COLORS, SENTIMENT_NAMES, fmtDate, fmtDec, fmtInt } from "../utils/format";
 
 type Props = {
@@ -29,6 +29,22 @@ function SentimentTag({ label }: { label: SentimentLabel }) {
 
 const LONG_REVIEW = 600;
 
+const MODEL_CHIPS: Array<{ key: "lexicon" | "tfIdf" | "transformer"; name: string }> = [
+  { key: "lexicon", name: "Léxico" },
+  { key: "tfIdf", name: "TF-IDF" },
+  { key: "transformer", name: "Transformer" },
+];
+
+function ModelChip({ name, prediction }: { name: string; prediction: CommentModelPrediction | null }) {
+  if (!prediction) return <span className="model-chip pending">{name}: pendiente</span>;
+  return (
+    <span className="model-chip" title={`Confianza ${Math.round(prediction.confidence * 100)} %`}>
+      <span className="legend-swatch" style={{ background: SENTIMENT_COLORS[prediction.label] }} />
+      {name}: {SENTIMENT_NAMES[prediction.label]}
+    </span>
+  );
+}
+
 function CommentCard({ c, clamp = false }: { c: CommentDto; clamp?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const isLong = !clamp && c.comment.length > LONG_REVIEW;
@@ -53,6 +69,13 @@ function CommentCard({ c, clamp = false }: { c: CommentDto; clamp?: boolean }) {
         <button type="button" className="link-button" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded}>
           {expanded ? "Ver menos" : "Ver reseña completa"}
         </button>
+      )}
+      {c.comment && (
+        <div className="model-chips" aria-label="Resultado de los tres modelos">
+          {MODEL_CHIPS.map((m) => (
+            <ModelChip key={m.key} name={m.name} prediction={c.models?.[m.key] ?? null} />
+          ))}
+        </div>
       )}
       <footer>
         <span>{fmtDec(c.hoursGameplay, 1)} h jugadas</span>
