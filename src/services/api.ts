@@ -11,6 +11,7 @@
 //   GET  /api/sentiment/stats?gameId=         → GameStats
 //   GET  /api/sentiment/histogram?gameId=     → HistogramResultDto (horas jugadas)
 //   GET  /api/sentiment/ranked                → RankedGame[]
+//   GET  /api/models/status                   → ModelsServiceStatus (servicio de los 3 modelos)
 //   GET  /api/report/game?gameId=             → PDF
 //   GET  /api/report/ranking                  → PDF
 // ─────────────────────────────────────────────────────────────────────────────
@@ -24,6 +25,7 @@ import type {
   GameDto,
   GameStats,
   HistogramResultDto,
+  ModelsServiceStatus,
   PagedResult,
   RankedGame,
   SyncStatus,
@@ -119,6 +121,11 @@ export async function getHoursHistogram(gameId: string, dates: DateRange): Promi
 
 export async function getRankedGames(): Promise<RankedGame[]> {
   return apiFetch(buildUrl("sentiment/ranked"));
+}
+
+/** Estado del servicio con los tres modelos del cuaderno (nunca falla: indica si no responde). */
+export async function getModelsStatus(): Promise<ModelsServiceStatus> {
+  return apiFetch(buildUrl("models/status"));
 }
 
 // ── Reportes PDF ─────────────────────────────────────────────────────────────

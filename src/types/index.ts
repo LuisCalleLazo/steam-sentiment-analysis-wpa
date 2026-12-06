@@ -38,6 +38,22 @@ export type CommentDto = {
   votesUp: number;
   votesFunny: number;
   language: string;
+  /** Resultado de los tres modelos del cuaderno (null si aún no se analizó) */
+  models: CommentModels | null;
+};
+
+export type ModelLabel = "Positive" | "Neutral" | "Negative";
+
+export type CommentModelPrediction = {
+  label: ModelLabel;
+  positiveScore: number;
+  confidence: number;
+};
+
+export type CommentModels = {
+  lexicon: CommentModelPrediction | null;
+  tfIdf: CommentModelPrediction | null;
+  transformer: CommentModelPrediction | null;
 };
 
 export type PagedResult<T> = {
@@ -172,6 +188,85 @@ export type GameStats = {
 
   summary: string;
   insights: string[];
+  models: ModelComparison;
+};
+
+// ── Comparativa de los tres modelos del cuaderno ─────────────────────────────
+export type ModelKey = "lexicon" | "tfidf" | "transformer";
+
+export type ModelDistribution = {
+  total: number;
+  positive: number;
+  neutral: number;
+  negative: number;
+  other: number;
+  positivePct: number;
+  neutralPct: number;
+  negativePct: number;
+  otherPct: number;
+};
+
+export type ModelEvaluation = {
+  n: number;
+  accuracy: number;
+  polarAccuracy: number;
+  precisionPositive: number;
+  recallPositive: number;
+  f1Positive: number;
+  precisionNegative: number;
+  recallNegative: number;
+  f1Negative: number;
+  macroF1: number;
+  neutralPct: number;
+};
+
+export type ModelStats = {
+  key: ModelKey;
+  name: string;
+  level: string;
+  technique: string;
+  library: string;
+  description: string;
+  hasNeutral: boolean;
+  distribution: ModelDistribution;
+  averageConfidence: number;
+  evaluation: ModelEvaluation | null;
+};
+
+export type ModelAgreement = { a: ModelKey; b: ModelKey; n: number; pct: number };
+
+export type ClassReportRow = { label: string; precision: number; recall: number; f1: number; support: number };
+
+export type TfIdfTraining = {
+  trainedAt: string;
+  trainSize: number;
+  testSize: number;
+  accuracy: number;
+  report: ClassReportRow[];
+  error: string | null;
+};
+
+export type ModelComparison = {
+  totalWithText: number;
+  pendingAnalysis: number;
+  evaluationScope: "test" | "all" | "none";
+  evaluationSize: number;
+  models: ModelStats[];
+  steamReference: ModelDistribution;
+  combinedAnalysis: ModelDistribution;
+  agreement: ModelAgreement[];
+  unanimousCount: number;
+  unanimousBase: number;
+  unanimousPct: number;
+  bestModelKey: ModelKey | null;
+  tfIdfTraining: TfIdfTraining | null;
+};
+
+export type ModelsServiceStatus = {
+  available: boolean;
+  enabled: boolean;
+  models: Record<string, string>;
+  error: string | null;
 };
 
 export type RankedGame = GameDto & {
@@ -207,6 +302,9 @@ export type SyncStatus = {
   unchanged: number;
   reanalyzed: number;
   retries: number;
+  /** Reseñas analizadas con los tres modelos en esta sincronización */
+  modelsAnalyzed: number;
+  modelsWarning: string | null;
   totalAvailable: number | null;
   storedTotal: number;
   pending: number | null;

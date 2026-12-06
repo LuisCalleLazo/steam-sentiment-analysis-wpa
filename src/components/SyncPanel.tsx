@@ -106,6 +106,12 @@ export default function SyncPanel({ status, onSync, onPause, busy }: Props) {
             <dd>{fmtDateTime(status?.lastSyncAt)}</dd>
           </div>
         )}
+        {(status?.modelsAnalyzed ?? 0) > 0 && (
+          <div>
+            <dt>Analizadas por los 3 modelos</dt>
+            <dd>{fmtInt(status!.modelsAnalyzed)}</dd>
+          </div>
+        )}
         {(status?.retries ?? 0) > 0 && (
           <div>
             <dt>Reintentos</dt>
@@ -115,6 +121,12 @@ export default function SyncPanel({ status, onSync, onPause, busy }: Props) {
       </dl>
 
       {status?.status === "Failed" && status.error && <p className="sync-error">⚠ {status.error}</p>}
+      {status?.modelsWarning && (
+        <p className="sync-note">
+          ⚠ Los tres modelos no se pudieron aplicar en esta sincronización ({status.modelsWarning}). Las reseñas se
+          guardaron igual; se analizarán en la próxima sincronización.
+        </p>
+      )}
       {paused && (
         <p className="sync-note">
           Descarga en pausa. Las reseñas ya descargadas se conservan y se muestran en el análisis; pulsa
